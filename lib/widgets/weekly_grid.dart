@@ -34,7 +34,7 @@ class WeeklyGrid extends StatelessWidget {
                   child: SizedBox(
                     width: constraints.maxWidth > 600 ? constraints.maxWidth - 50 : 600, // Min width for scroll
                     child: Row(
-                      children: List.generate(7, (index) {
+                      children: List.generate(4, (index) {
                         return Expanded(
                           child: _buildDayColumn(context, index + 1, schedule.subjects),
                         );
