@@ -4,9 +4,8 @@ import '../models/subject.dart';
 import '../providers/schedule_provider.dart';
 
 class WeeklyGrid extends StatelessWidget {
-  final double hourHeight = 60.0;
-  final int startHour = 7; // 7 AM
-  final int endHour = 23; // 11 PM
+  final int startHour = 14;
+  final int endHour = 22;
 
   const WeeklyGrid({super.key});
 
@@ -25,7 +24,7 @@ class WeeklyGrid extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Time Column
-              _buildTimeColumn(),
+              _buildTimeColumn(context),
               
               // Days Columns
               Expanded(
@@ -50,13 +49,20 @@ class WeeklyGrid extends StatelessWidget {
     );
   }
 
-  Widget _buildTimeColumn() {
+  double _hourHeight(BuildContext context) {
+    final totalHours = endHour - startHour + 1;
+    final media = MediaQuery.of(context);
+    final available = media.size.height - media.padding.top - media.padding.bottom - 30;
+    return available / totalHours;
+  }
+
+  Widget _buildTimeColumn(BuildContext context) {
     return Column(
       children: [
         const SizedBox(height: 30), // Header space
         ...List.generate(endHour - startHour + 1, (index) {
           return SizedBox(
-            height: hourHeight,
+            height: _hourHeight(context),
             width: 50,
             child: Center(
               child: Text(
@@ -71,7 +77,14 @@ class WeeklyGrid extends StatelessWidget {
   }
 
   Widget _buildDayColumn(BuildContext context, int day, List<Subject> subjects) {
-    final daySubjects = subjects.where((s) => s.dayOfWeek == day).toList();
+    final rangeStart = startHour * 60;
+    final rangeEnd = endHour * 60;
+    final daySubjects = subjects.where((s) {
+      if (s.dayOfWeek != day) return false;
+      final sStart = s.startTime.hour * 60 + s.startTime.minute;
+      final sEnd = s.endTime.hour * 60 + s.endTime.minute;
+      return sEnd > rangeStart && sStart < rangeEnd;
+    }).toList();
     final dayNames = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
     // 1. Calculate layout for overlapping events
@@ -151,13 +164,13 @@ class WeeklyGrid extends StatelessWidget {
             
             // Grid
             SizedBox(
-              height: (endHour - startHour + 1) * hourHeight,
+              height: (endHour - startHour + 1) * _hourHeight(context),
               child: Stack(
                 children: [
                   // Horizontal Lines
                   ...List.generate(endHour - startHour + 1, (index) {
                     return Positioned(
-                      top: index * hourHeight,
+                      top: index * _hourHeight(context),
                       left: 0,
                       right: 0,
                       child: Container(
@@ -182,12 +195,20 @@ class WeeklyGrid extends StatelessWidget {
   }
 
   Widget _buildSubjectBlock(BuildContext context, Subject subject, _LayoutData layout, double colWidth) {
-    final double start = (subject.startTime.hour - startHour) * hourHeight +
-        (subject.startTime.minute / 60) * hourHeight;
-    final double duration = ((subject.endTime.hour * 60 + subject.endTime.minute) -
-            (subject.startTime.hour * 60 + subject.startTime.minute)) /
-        60 *
-        hourHeight;
+    final int subjStartMin = subject.startTime.hour * 60 + subject.startTime.minute;
+    final int subjEndMin = subject.endTime.hour * 60 + subject.endTime.minute;
+    final int rangeStartMin = startHour * 60;
+    final int rangeEndMin = endHour * 60;
+
+    final int displayStartMin = subjStartMin < rangeStartMin ? rangeStartMin : subjStartMin;
+    final int displayEndMin = subjEndMin > rangeEndMin ? rangeEndMin : subjEndMin;
+
+    if (displayEndMin <= displayStartMin) {
+      return const SizedBox.shrink();
+    }
+
+    final double start = ((displayStartMin - rangeStartMin) / 60) * _hourHeight(context);
+    final double duration = ((displayEndMin - displayStartMin) / 60) * _hourHeight(context);
 
     final double width = (colWidth / layout.totalCols);
     final double left = layout.colIndex * width;
