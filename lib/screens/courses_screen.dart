@@ -33,15 +33,41 @@ class _CoursesScreenState extends State<CoursesScreen> {
             itemBuilder: (context, index) {
               final course = provider.courses[index];
               return Card(
-                child: ListTile(
+                child: ExpansionTile(
                   leading: CircleAvatar(
                     backgroundColor: course.color,
                   ),
                   title: Text(course.name),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete, color: Colors.red),
-                    onPressed: () => _confirmDelete(context, provider, course),
-                  ),
+                  childrenPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  children: [
+                    if (course.notes.isNotEmpty)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          course.notes,
+                          style: const TextStyle(color: Colors.black87),
+                        ),
+                      )
+                    else
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('Sin notas'),
+                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit, color: Colors.blueGrey),
+                          onPressed: () => _showEditCourseDialog(context, course),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete, color: Colors.red),
+                          onPressed: () => _confirmDelete(context, provider, course),
+                        ),
+                      ],
+                    )
+                  ],
                 ),
               );
             },
@@ -57,6 +83,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
 
   void _showAddCourseDialog(BuildContext context) {
     final nameController = TextEditingController();
+    final notesController = TextEditingController();
     int selectedColorIndex = 0;
 
     showDialog(
@@ -71,6 +98,12 @@ class _CoursesScreenState extends State<CoursesScreen> {
                 TextField(
                   controller: nameController,
                   decoration: const InputDecoration(labelText: 'Nombre'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notesController,
+                  decoration: const InputDecoration(labelText: 'Notas'),
+                  maxLines: 3,
                 ),
                 const SizedBox(height: 16),
                 const Text('Color:'),
@@ -116,6 +149,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
                         id: const Uuid().v4(),
                         name: nameController.text,
                         colorValue: AppColors.allPastels[selectedColorIndex].toARGB32(),
+                        notes: notesController.text,
                       );
                       
                       // Usar el contexto principal para el provider, no el del builder
@@ -129,6 +163,95 @@ class _CoursesScreenState extends State<CoursesScreen> {
                       debugPrint('Error adding course: $e');
                       // Opcional: Mostrar error al usuario
                     }
+                  }
+                },
+                child: const Text('Guardar'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showEditCourseDialog(BuildContext context, Course course) {
+    final nameController = TextEditingController(text: course.name);
+    final notesController = TextEditingController(text: course.notes);
+    int selectedColorIndex = 0;
+    for (int i = 0; i < AppColors.allPastels.length; i++) {
+      if (AppColors.allPastels[i].toARGB32() == course.colorValue) {
+        selectedColorIndex = i;
+        break;
+      }
+    }
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) {
+          return AlertDialog(
+            title: const Text('Editar Asignatura'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: 'Nombre'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notesController,
+                  decoration: const InputDecoration(labelText: 'Notas'),
+                  maxLines: 3,
+                ),
+                const SizedBox(height: 16),
+                const Text('Color:'),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 50,
+                  width: double.maxFinite,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: AppColors.allPastels.length,
+                    itemBuilder: (context, index) {
+                      final color = AppColors.allPastels[index];
+                      return GestureDetector(
+                        onTap: () => setState(() => selectedColorIndex = index),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          margin: const EdgeInsets.only(right: 8),
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            border: selectedColorIndex == index
+                                ? Border.all(color: Colors.black, width: 2)
+                                : null,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancelar'),
+              ),
+              TextButton(
+                onPressed: () async {
+                  if (nameController.text.isNotEmpty) {
+                    final updated = Course(
+                      id: course.id,
+                      name: nameController.text,
+                      colorValue: AppColors.allPastels[selectedColorIndex].toARGB32(),
+                      notes: notesController.text,
+                    );
+                    await Provider.of<ScheduleProvider>(context, listen: false)
+                        .updateCourse(updated);
+                    if (context.mounted) Navigator.of(ctx).pop();
                   }
                 },
                 child: const Text('Guardar'),

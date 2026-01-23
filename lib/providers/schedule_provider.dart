@@ -69,6 +69,15 @@ class ScheduleProvider with ChangeNotifier {
     await _saveCourses();
     notifyListeners();
   }
+
+  Future<void> updateCourse(Course updated) async {
+    final index = _courses.indexWhere((c) => c.id == updated.id);
+    if (index != -1) {
+      _courses[index] = updated;
+      await _saveCourses();
+      notifyListeners();
+    }
+  }
   
   Course? getCourseById(String id) {
     try {
