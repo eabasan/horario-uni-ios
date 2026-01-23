@@ -5,6 +5,9 @@ import '../models/subject.dart';
 import '../models/task_exam.dart';
 import '../models/course.dart';
 import '../services/storage_service.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:http/http.dart' as http;
+import 'package:googleapis/calendar/v3.dart' as gcal;
 
 class ScheduleProvider with ChangeNotifier {
   final StorageService _storageService = StorageService();
@@ -14,10 +17,18 @@ class ScheduleProvider with ChangeNotifier {
   List<TaskExam> _tasks = [];
   List<Course> _courses = [];
   String? _currentScheduleId;
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    clientId: '298188276637-1mhhj0408co7vn8km657sm39aji7uvhd.apps.googleusercontent.com',
+    scopes: [gcal.CalendarApi.calendarReadonlyScope],
+  );
+  bool _isGoogleSignedIn = false;
+  final List<TaskExam> _googleEvents = [];
 
   List<WeeklySchedule> get schedules => _schedules;
   List<TaskExam> get tasks => _tasks;
   List<Course> get courses => _courses;
+  bool get isGoogleSignedIn => _isGoogleSignedIn;
+  List<TaskExam> get googleEvents => _googleEvents;
   
   WeeklySchedule? get currentSchedule {
     if (_currentScheduleId == null || _schedules.isEmpty) return null;
@@ -33,6 +44,16 @@ class ScheduleProvider with ChangeNotifier {
     _tasks = await _storageService.getTasks();
     _courses = await _storageService.getCourses();
     _currentScheduleId = await _storageService.getCurrentScheduleId();
+    try {
+      final account = await _googleSignIn.signInSilently();
+      _isGoogleSignedIn = account != null;
+      if (_isGoogleSignedIn) {
+        final now = DateTime.now();
+        final start = DateTime(now.year, now.month, 1);
+        final end = DateTime(now.year, now.month + 1, 1);
+        await fetchGoogleCalendarEvents(start, end);
+      }
+    } catch (_) {}
     
     // Create a default schedule if none exists
     if (_schedules.isEmpty) {
@@ -149,6 +170,71 @@ class ScheduleProvider with ChangeNotifier {
     }
   }
 
+  Future<void> signInGoogle() async {
+    final account = await _googleSignIn.signIn();
+    _isGoogleSignedIn = account != null;
+    if (_isGoogleSignedIn) {
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, 1);
+      final end = DateTime(now.year, now.month + 1, 1);
+      await fetchGoogleCalendarEvents(start, end);
+    }
+    notifyListeners();
+  }
+
+  Future<void> signOutGoogle() async {
+    await _googleSignIn.signOut();
+    _isGoogleSignedIn = false;
+    _googleEvents.clear();
+    notifyListeners();
+  }
+
+  Future<void> fetchGoogleCalendarEvents(DateTime start, DateTime end) async {
+    final account = await _googleSignIn.signInSilently();
+    if (account == null) return;
+    final headers = await account.authHeaders;
+    final client = _GoogleAuthClient(headers);
+    final api = gcal.CalendarApi(client);
+
+    final calendars = await api.calendarList.list();
+    _googleEvents.clear();
+
+    for (final entry in calendars.items ?? []) {
+      final calId = entry.id;
+      if (calId == null) continue;
+      final events = await api.events.list(
+        calId,
+        timeMin: start.toUtc(),
+        timeMax: end.toUtc(),
+        singleEvents: true,
+        orderBy: 'startTime',
+      );
+      for (final e in events.items ?? []) {
+        final startDt = e.start?.dateTime ?? e.start?.date;
+        if (startDt == null) continue;
+        final title = e.summary ?? '(Sin título)';
+        _googleEvents.add(TaskExam(
+          id: 'google_${e.id ?? title}_${startDt.millisecondsSinceEpoch}',
+          title: title,
+          description: e.description ?? '',
+          dateTime: startDt.toLocal(),
+          isExam: true,
+          courseId: null,
+        ));
+      }
+    }
+    notifyListeners();
+  }
+
+  List<TaskExam> getCalendarEventsForDay(DateTime day) {
+    final local = _tasks.where((t) => _sameDay(t.dateTime, day)).toList();
+    final external = _googleEvents.where((t) => _sameDay(t.dateTime, day)).toList();
+    return [...local, ...external];
+  }
+
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
   // --- Task/Exam Management ---
 
   Future<void> addTask(TaskExam task) async {
@@ -183,5 +269,16 @@ class ScheduleProvider with ChangeNotifier {
 
   Future<void> _saveCourses() async {
     await _storageService.saveCourses(_courses);
+  }
+}
+
+class _GoogleAuthClient extends http.BaseClient {
+  final Map<String, String> _headers;
+  final http.Client _client = http.Client();
+  _GoogleAuthClient(this._headers);
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    request.headers.addAll(_headers);
+    return _client.send(request);
   }
 }

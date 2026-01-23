@@ -25,6 +25,25 @@ class _TasksScreenState extends State<TasksScreen> {
       appBar: AppBar(
         title: const Text('Exámenes y Tareas'),
         actions: [
+          Consumer<ScheduleProvider>(
+            builder: (context, provider, _) {
+              return IconButton(
+                tooltip: provider.isGoogleSignedIn ? 'Actualizar Google Calendar' : 'Iniciar sesión con Google',
+                icon: Icon(provider.isGoogleSignedIn ? Icons.cloud_done : Icons.cloud),
+                onPressed: () async {
+                  if (!provider.isGoogleSignedIn) {
+                    await provider.signInGoogle();
+                  } else {
+                    final now = DateTime.now();
+                    await provider.fetchGoogleCalendarEvents(
+                      DateTime(now.year, now.month, 1),
+                      DateTime(now.year, now.month + 1, 1),
+                    );
+                  }
+                },
+              );
+            },
+          ),
           IconButton(
             icon: Icon(_isCalendarView ? Icons.list : Icons.calendar_month),
             onPressed: () {
@@ -151,9 +170,7 @@ class _TasksScreenState extends State<TasksScreen> {
             _focusedDay = focusedDay;
           },
           eventLoader: (day) {
-            return provider.tasks
-                .where((task) => isSameDay(task.dateTime, day))
-                .toList();
+            return provider.getCalendarEventsForDay(day);
           },
           calendarStyle: const CalendarStyle(
             outsideDaysVisible: true,
@@ -213,9 +230,7 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   Widget _buildEventList(ScheduleProvider provider) {
-    final selectedEvents = provider.tasks
-        .where((task) => isSameDay(task.dateTime, _selectedDay ?? _focusedDay))
-        .toList();
+    final selectedEvents = provider.getCalendarEventsForDay(_selectedDay ?? _focusedDay);
 
     return ListView.builder(
       itemCount: selectedEvents.length,
