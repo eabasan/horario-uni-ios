@@ -137,6 +137,18 @@ class ScheduleProvider with ChangeNotifier {
     }
   }
 
+  Future<void> updateSubjectInCurrent(Subject updated) async {
+    final schedule = currentSchedule;
+    if (schedule != null) {
+      final index = schedule.subjects.indexWhere((s) => s.id == updated.id);
+      if (index != -1) {
+        schedule.subjects[index] = updated;
+        await _saveSchedules();
+        notifyListeners();
+      }
+    }
+  }
+
   // --- Task/Exam Management ---
 
   Future<void> addTask(TaskExam task) async {

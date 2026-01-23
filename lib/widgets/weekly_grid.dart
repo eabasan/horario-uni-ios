@@ -219,6 +219,9 @@ class WeeklyGrid extends StatelessWidget {
       width: width,
       height: duration,
       child: GestureDetector(
+        onTap: () {
+          _showEditSubjectDialog(context, subject);
+        },
         onLongPress: () {
           // Confirm delete
            showDialog(
@@ -247,7 +250,7 @@ class WeeklyGrid extends StatelessWidget {
           margin: const EdgeInsets.all(1), // Small gap between blocks
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: subject.color,
+            color: _resolveColor(context, subject),
             borderRadius: BorderRadius.circular(8),
             boxShadow: [
               BoxShadow(
@@ -266,7 +269,7 @@ class WeeklyGrid extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      subject.name,
+                      _resolveName(context, subject),
                       style: const TextStyle(
                         fontWeight: FontWeight.bold, 
                         fontSize: 11, 
@@ -300,6 +303,135 @@ class WeeklyGrid extends StatelessWidget {
             }
           ),
         ),
+      ),
+    );
+  }
+
+  Color _resolveColor(BuildContext context, Subject subject) {
+    final provider = Provider.of<ScheduleProvider>(context, listen: false);
+    if (subject.courseId != null) {
+      final c = provider.getCourseById(subject.courseId!);
+      if (c != null) return c.color;
+    }
+    return subject.color;
+  }
+
+  String _resolveName(BuildContext context, Subject subject) {
+    final provider = Provider.of<ScheduleProvider>(context, listen: false);
+    if (subject.courseId != null) {
+      final c = provider.getCourseById(subject.courseId!);
+      if (c != null) return c.name;
+    }
+    return subject.name;
+  }
+
+  void _showEditSubjectDialog(BuildContext context, Subject subject) {
+    SubjectType selectedType = subject.type;
+    int selectedDay = subject.dayOfWeek;
+    TimeOfDay startTime = subject.startTime;
+    TimeOfDay endTime = subject.endTime;
+    final epdController = TextEditingController(text: subject.epdNumber ?? '');
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) {
+          return AlertDialog(
+            title: const Text('Editar clase'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<SubjectType>(
+                    initialValue: selectedType,
+                    decoration: const InputDecoration(labelText: 'Tipo'),
+                    items: SubjectType.values.map((type) {
+                      return DropdownMenuItem(
+                        value: type,
+                        child: Text(type == SubjectType.theory ? 'EB - Teoría' : 'EPD - Práctica'),
+                      );
+                    }).toList(),
+                    onChanged: (val) => setState(() => selectedType = val!),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int>(
+                    initialValue: selectedDay,
+                    decoration: const InputDecoration(labelText: 'Día'),
+                    items: const [
+                      DropdownMenuItem(value: 1, child: Text('Lunes')),
+                      DropdownMenuItem(value: 2, child: Text('Martes')),
+                      DropdownMenuItem(value: 3, child: Text('Miércoles')),
+                      DropdownMenuItem(value: 4, child: Text('Jueves')),
+                      DropdownMenuItem(value: 5, child: Text('Viernes')),
+                      DropdownMenuItem(value: 6, child: Text('Sábado')),
+                      DropdownMenuItem(value: 7, child: Text('Domingo')),
+                    ],
+                    onChanged: (val) => setState(() => selectedDay = val!),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ListTile(
+                          title: const Text('Inicio'),
+                          subtitle: Text(startTime.format(context)),
+                          onTap: () async {
+                            final t = await showTimePicker(context: context, initialTime: startTime);
+                            if (t != null) setState(() => startTime = t);
+                          },
+                        ),
+                      ),
+                      Expanded(
+                        child: ListTile(
+                          title: const Text('Fin'),
+                          subtitle: Text(endTime.format(context)),
+                          onTap: () async {
+                            final t = await showTimePicker(context: context, initialTime: endTime);
+                            if (t != null) setState(() => endTime = t);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (selectedType == SubjectType.practice) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: epdController,
+                      decoration: const InputDecoration(labelText: 'Número de EPD/Grupo'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancelar'),
+              ),
+              TextButton(
+                onPressed: () async {
+                  final updated = Subject(
+                    id: subject.id,
+                    name: subject.name,
+                    type: selectedType,
+                    startTime: startTime,
+                    endTime: endTime,
+                    colorValue: subject.colorValue,
+                    dayOfWeek: selectedDay,
+                    courseId: subject.courseId,
+                    epdNumber: selectedType == SubjectType.practice && epdController.text.isNotEmpty
+                        ? epdController.text
+                        : null,
+                  );
+                  await Provider.of<ScheduleProvider>(context, listen: false)
+                      .updateSubjectInCurrent(updated);
+                  if (context.mounted) Navigator.of(ctx).pop();
+                },
+                child: const Text('Guardar'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
