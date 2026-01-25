@@ -5,9 +5,7 @@ import '../models/subject.dart';
 import '../models/task_exam.dart';
 import '../models/course.dart';
 import '../services/storage_service.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:http/http.dart' as http;
-import 'package:googleapis/calendar/v3.dart' as gcal;
+import '../services/google_calendar_service.dart';
 
 class ScheduleProvider with ChangeNotifier {
   final StorageService _storageService = StorageService();
@@ -17,10 +15,7 @@ class ScheduleProvider with ChangeNotifier {
   List<TaskExam> _tasks = [];
   List<Course> _courses = [];
   String? _currentScheduleId;
-  final GoogleSignIn _googleSignIn = GoogleSignIn(
-    clientId: '298188276637-1mhhj0408co7vn8km657sm39aji7uvhd.apps.googleusercontent.com',
-    scopes: [gcal.CalendarApi.calendarReadonlyScope],
-  );
+  final GoogleCalendarService _gcalService = GoogleCalendarService();
   bool _isGoogleSignedIn = false;
   final List<TaskExam> _googleEvents = [];
 
@@ -45,7 +40,7 @@ class ScheduleProvider with ChangeNotifier {
     _courses = await _storageService.getCourses();
     _currentScheduleId = await _storageService.getCurrentScheduleId();
     try {
-      final account = await _googleSignIn.signInSilently();
+      final account = await _gcalService.signInSilently();
       _isGoogleSignedIn = account != null;
       if (_isGoogleSignedIn) {
         final now = DateTime.now();
@@ -171,7 +166,7 @@ class ScheduleProvider with ChangeNotifier {
   }
 
   Future<void> signInGoogle() async {
-    final account = await _googleSignIn.signIn();
+    final account = await _gcalService.signIn();
     _isGoogleSignedIn = account != null;
     if (_isGoogleSignedIn) {
       final now = DateTime.now();
@@ -183,46 +178,17 @@ class ScheduleProvider with ChangeNotifier {
   }
 
   Future<void> signOutGoogle() async {
-    await _googleSignIn.signOut();
+    await _gcalService.signOut();
     _isGoogleSignedIn = false;
     _googleEvents.clear();
     notifyListeners();
   }
 
   Future<void> fetchGoogleCalendarEvents(DateTime start, DateTime end) async {
-    final account = await _googleSignIn.signInSilently();
-    if (account == null) return;
-    final headers = await account.authHeaders;
-    final client = _GoogleAuthClient(headers);
-    final api = gcal.CalendarApi(client);
-
-    final calendars = await api.calendarList.list();
-    _googleEvents.clear();
-
-    for (final entry in calendars.items ?? []) {
-      final calId = entry.id;
-      if (calId == null) continue;
-      final events = await api.events.list(
-        calId,
-        timeMin: start.toUtc(),
-        timeMax: end.toUtc(),
-        singleEvents: true,
-        orderBy: 'startTime',
-      );
-      for (final e in events.items ?? []) {
-        final startDt = e.start?.dateTime ?? e.start?.date;
-        if (startDt == null) continue;
-        final title = e.summary ?? '(Sin título)';
-        _googleEvents.add(TaskExam(
-          id: 'google_${e.id ?? title}_${startDt.millisecondsSinceEpoch}',
-          title: title,
-          description: e.description ?? '',
-          dateTime: startDt.toLocal(),
-          isExam: true,
-          courseId: null,
-        ));
-      }
-    }
+    final events = await _gcalService.fetchEvents(start, end);
+    _googleEvents
+      ..clear()
+      ..addAll(events);
     notifyListeners();
   }
 
@@ -269,16 +235,5 @@ class ScheduleProvider with ChangeNotifier {
 
   Future<void> _saveCourses() async {
     await _storageService.saveCourses(_courses);
-  }
-}
-
-class _GoogleAuthClient extends http.BaseClient {
-  final Map<String, String> _headers;
-  final http.Client _client = http.Client();
-  _GoogleAuthClient(this._headers);
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
-    request.headers.addAll(_headers);
-    return _client.send(request);
   }
 }
