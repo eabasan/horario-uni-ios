@@ -172,10 +172,16 @@ class _TasksScreenState extends State<TasksScreen> {
           eventLoader: (day) {
             return provider.getCalendarEventsForDay(day);
           },
-          calendarStyle: const CalendarStyle(
+          calendarStyle: CalendarStyle(
             outsideDaysVisible: true,
             cellAlignment: Alignment.topCenter,
             markersAlignment: Alignment.bottomCenter,
+            todayDecoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.blue, width: 1.5),
+              color: Colors.transparent,
+            ),
+            todayTextStyle: const TextStyle(color: Colors.black),
           ),
           calendarBuilders: CalendarBuilders(
             markerBuilder: (context, day, events) => _buildEventsMarker(context, day, events, provider),
